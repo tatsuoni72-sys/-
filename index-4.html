@@ -1,0 +1,1326 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0d1117">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>乗降記録</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --surface2: #1c2333;
+    --border: #30363d;
+    --board-color: #1a6b3c;
+    --board-glow: #2ea043;
+    --alight-color: #9d4b0a;
+    --alight-glow: #f0883e;
+    --text: #e6edf3;
+    --muted: #7d8590;
+    --accent: #58a6ff;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+body {
+font-family: 'Noto Sans JP', sans-serif;
+background: var(--bg);
+color: var(--text);
+min-height: 100dvh;
+display: flex;
+flex-direction: column;
+overflow-x: hidden;
+}
+
+header {
+padding: 16px 20px 12px;
+border-bottom: 1px solid var(--border);
+display: flex;
+align-items: center;
+justify-content: space-between;
+background: var(--surface);
+position: sticky;
+top: 0;
+z-index: 100;
+}
+header h1 {
+font-size: 18px;
+font-weight: 700;
+letter-spacing: 0.05em;
+color: var(--text);
+}
+.trip-counter {
+font-family: 'JetBrains Mono', monospace;
+font-size: 12px;
+color: var(--muted);
+background: var(--surface2);
+border: 1px solid var(--border);
+padding: 4px 10px;
+border-radius: 20px;
+}
+
+.status-bar {
+background: var(--surface2);
+border-bottom: 1px solid var(--border);
+padding: 10px 20px;
+display: flex;
+align-items: center;
+gap: 8px;
+font-size: 12px;
+color: var(--muted);
+cursor: default;
+transition: background 0.2s;
+}
+.status-bar.clickable {
+cursor: pointer;
+}
+.status-bar.clickable:hover {
+background: #1f2d3d;
+}
+.status-bar.clickable:active {
+background: #253345;
+}
+.status-dot {
+width: 7px; height: 7px;
+border-radius: 50%;
+background: #3fb950;
+flex-shrink: 0;
+animation: pulse 2s infinite;
+}
+.status-dot.waiting { background: #f0883e; }
+.status-dot.error   { background: #f85149; animation: none; }
+@keyframes pulse {
+0%, 100% { opacity: 1; }
+50% { opacity: 0.4; }
+}
+.status-tap-hint {
+margin-left: auto;
+font-size: 11px;
+color: var(--accent);
+white-space: nowrap;
+}
+
+.buttons-area {
+padding: 24px 20px;
+display: grid;
+grid-template-columns: 1fr 1fr;
+gap: 16px;
+}
+
+.action-btn {
+position: relative;
+border: none;
+border-radius: 16px;
+padding: 28px 16px 24px;
+cursor: pointer;
+display: flex;
+flex-direction: column;
+align-items: center;
+gap: 12px;
+font-family: 'Noto Sans JP', sans-serif;
+font-weight: 700;
+font-size: 17px;
+letter-spacing: 0.05em;
+color: #fff;
+transition: transform 0.15s ease, box-shadow 0.15s ease;
+overflow: hidden;
+-webkit-appearance: none;
+user-select: none;
+}
+.action-btn:active {
+transform: scale(0.95);
+}
+.action-btn::before {
+content: '';
+position: absolute;
+inset: 0;
+border-radius: 16px;
+opacity: 0;
+transition: opacity 0.15s;
+background: rgba(255,255,255,0.15);
+}
+.action-btn:active::before { opacity: 1; }
+
+.btn-board {
+background: linear-gradient(145deg, #1a6b3c, #2ea043);
+box-shadow: 0 4px 24px rgba(46,160,67,0.35), inset 0 1px 0 rgba(255,255,255,0.15);
+}
+.btn-alight {
+background: linear-gradient(145deg, #9d4b0a, #f0883e);
+box-shadow: 0 4px 24px rgba(240,136,62,0.35), inset 0 1px 0 rgba(255,255,255,0.15);
+}
+
+.btn-icon {
+font-size: 40px;
+line-height: 1;
+filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));
+}
+
+.ripple {
+position: absolute;
+border-radius: 50%;
+background: rgba(255,255,255,0.3);
+transform: scale(0);
+animation: ripple-anim 0.6s linear;
+pointer-events: none;
+}
+@keyframes ripple-anim {
+to { transform: scale(4); opacity: 0; }
+}
+
+.flash {
+position: fixed;
+inset: 0;
+pointer-events: none;
+z-index: 200;
+opacity: 0;
+}
+.flash.green { background: rgba(46,160,67,0.25); }
+.flash.orange { background: rgba(240,136,62,0.25); }
+.flash.show {
+animation: flash-anim 0.4s ease-out;
+}
+@keyframes flash-anim {
+0% { opacity: 1; }
+100% { opacity: 0; }
+}
+
+.section-header {
+padding: 4px 20px 10px;
+display: flex;
+align-items: center;
+gap: 12px;
+}
+.section-header span {
+font-size: 12px;
+font-weight: 700;
+letter-spacing: 0.12em;
+color: var(--muted);
+white-space: nowrap;
+}
+.section-line {
+flex: 1;
+height: 1px;
+background: var(--border);
+}
+.clear-btn {
+font-family: 'Noto Sans JP', sans-serif;
+font-size: 11px;
+color: var(--muted);
+background: none;
+border: 1px solid var(--border);
+border-radius: 6px;
+padding: 3px 8px;
+cursor: pointer;
+transition: color 0.2s, border-color 0.2s;
+}
+.clear-btn:hover { color: #f85149; border-color: #f85149; }
+
+.log-list {
+flex: 1;
+padding: 0 20px 32px;
+display: flex;
+flex-direction: column;
+gap: 10px;
+overflow-y: auto;
+}
+
+.log-entry {
+background: var(--surface);
+border: 1px solid var(--border);
+border-radius: 10px;
+padding: 8px 10px 8px 14px;
+display: grid;
+grid-template-columns: 1fr auto;
+align-items: center;
+gap: 6px;
+animation: slideIn 0.3s ease-out;
+position: relative;
+overflow: hidden;
+}
+.log-entry::before {
+content: '';
+position: absolute;
+left: 0; top: 0; bottom: 0;
+width: 3px;
+border-radius: 3px 0 0 3px;
+}
+.log-entry.board::before { background: var(--board-glow); }
+.log-entry.alight::before { background: var(--alight-glow); }
+
+@keyframes slideIn {
+from { opacity: 0; transform: translateY(-10px); }
+to { opacity: 1; transform: translateY(0); }
+}
+
+.log-type-badge { display: none; }
+
+.log-info {
+min-width: 0;
+display: flex;
+align-items: baseline;
+gap: 8px;
+flex-wrap: wrap;
+}
+.log-type-label {
+font-size: 13px;
+font-weight: 700;
+letter-spacing: 0.06em;
+white-space: nowrap;
+flex-shrink: 0;
+}
+.board .log-type-label { color: var(--board-glow); }
+.alight .log-type-label { color: var(--alight-glow); }
+
+.log-address {
+font-size: 17px;
+font-weight: 600;
+color: var(--text);
+line-height: 1.2;
+word-break: break-all;
+white-space: nowrap;
+overflow: hidden;
+text-overflow: ellipsis;
+}
+.log-address.loading {
+color: var(--muted);
+font-style: italic;
+}
+.log-fare {
+font-family: 'JetBrains Mono', monospace;
+font-size: 15px;
+font-weight: 700;
+color: var(--accent);
+display: flex;
+align-items: center;
+gap: 6px;
+white-space: nowrap;
+flex-shrink: 0;
+margin-left: auto;
+}
+.log-time-col {
+text-align: right;
+white-space: nowrap;
+display: flex;
+flex-direction: column;
+align-items: flex-end;
+gap: 1px;
+}
+.log-time {
+font-family: 'JetBrains Mono', monospace;
+font-size: 18px;
+font-weight: 700;
+color: var(--text);
+line-height: 1;
+}
+.log-date {
+font-family: 'JetBrains Mono', monospace;
+font-size: 13px;
+color: var(--muted);
+line-height: 1;
+}
+
+.empty-state {
+text-align: center;
+padding: 40px 20px;
+color: var(--muted);
+}
+.empty-icon { font-size: 48px; margin-bottom: 12px; opacity: 0.5; }
+.empty-text { font-size: 14px; line-height: 1.7; }
+
+.export-bar {
+position: sticky;
+bottom: 0;
+background: var(--bg);
+border-top: 1px solid var(--border);
+padding: 12px 20px;
+display: flex;
+gap: 10px;
+}
+.export-btn {
+flex: 1;
+background: var(--surface2);
+border: 1px solid var(--border);
+border-radius: 10px;
+padding: 12px;
+color: var(--accent);
+font-family: 'Noto Sans JP', sans-serif;
+font-size: 13px;
+font-weight: 700;
+cursor: pointer;
+letter-spacing: 0.05em;
+transition: background 0.2s, border-color 0.2s;
+}
+.export-btn:hover { background: var(--surface); border-color: var(--accent); }
+
+.install-banner {
+background: linear-gradient(135deg, #1c2333, #0d1117);
+border: 1px solid #f0883e;
+border-radius: 12px;
+margin: 0 20px 4px;
+padding: 14px 16px;
+font-size: 13px;
+line-height: 1.8;
+color: #e6edf3;
+}
+.install-banner b { color: #f0883e; }
+.install-banner .steps { margin-top: 8px; color: #adbac7; }
+.banner-close {
+float: right;
+background: none;
+border: none;
+color: #7d8590;
+font-size: 18px;
+cursor: pointer;
+line-height: 1;
+margin: -4px -4px 0 8px;
+}
+.install-btn {
+display: inline-block;
+margin-top: 10px;
+background: linear-gradient(135deg, #1a6b3c, #2ea043);
+color: #fff;
+border: none;
+border-radius: 8px;
+padding: 10px 16px;
+font-family: 'Noto Sans JP', sans-serif;
+font-size: 13px;
+font-weight: 700;
+cursor: pointer;
+}
+
+.modal-overlay {
+position: fixed;
+inset: 0;
+background: rgba(0,0,0,0.6);
+z-index: 400;
+display: flex;
+align-items: flex-end;
+justify-content: center;
+opacity: 0;
+pointer-events: none;
+transition: opacity 0.25s ease;
+}
+.modal-overlay.show {
+opacity: 1;
+pointer-events: all;
+}
+.modal-sheet {
+background: var(--surface);
+border: 1px solid var(--border);
+border-radius: 20px 20px 0 0;
+padding: 20px 24px 40px;
+width: 100%;
+max-width: 480px;
+transform: translateY(100%);
+transition: transform 0.3s cubic-bezier(0.32,0.72,0,1);
+}
+.modal-overlay.show .modal-sheet {
+transform: translateY(0);
+}
+.modal-handle {
+width: 36px;
+height: 4px;
+background: var(--border);
+border-radius: 2px;
+margin: 0 auto 20px;
+}
+.modal-title {
+font-size: 16px;
+font-weight: 700;
+color: var(--text);
+margin-bottom: 4px;
+}
+.modal-subtitle {
+font-size: 12px;
+color: var(--muted);
+margin-bottom: 20px;
+}
+.fare-input-wrap {
+display: flex;
+align-items: center;
+gap: 8px;
+background: var(--surface2);
+border: 1px solid var(--border);
+border-radius: 12px;
+padding: 12px 16px;
+margin-bottom: 16px;
+transition: border-color 0.2s;
+}
+.fare-input-wrap:focus-within {
+border-color: var(--accent);
+}
+.fare-symbol {
+font-size: 20px;
+font-weight: 700;
+color: var(--muted);
+font-family: 'JetBrains Mono', monospace;
+}
+.fare-input {
+flex: 1;
+background: none;
+border: none;
+outline: none;
+font-family: 'JetBrains Mono', monospace;
+font-size: 28px;
+font-weight: 600;
+color: var(--text);
+width: 100%;
+text-align: right;
+-webkit-appearance: none;
+appearance: none;
+}
+.fare-input::placeholder { color: var(--border); }
+.fare-unit {
+font-size: 14px;
+color: var(--muted);
+font-weight: 700;
+}
+.modal-actions {
+display: flex;
+gap: 10px;
+}
+.modal-btn {
+flex: 1;
+border: none;
+border-radius: 12px;
+padding: 15px;
+font-family: 'Noto Sans JP', sans-serif;
+font-size: 15px;
+font-weight: 700;
+cursor: pointer;
+transition: opacity 0.15s;
+}
+.modal-btn:active { opacity: 0.75; }
+.modal-btn-skip {
+background: var(--surface2);
+border: 1px solid var(--border);
+color: var(--muted);
+}
+.modal-btn-ok {
+color: #fff;
+}
+.modal-btn-delete {
+flex: 0 0 auto;
+background: rgba(248,81,73,0.12);
+border: 1px solid rgba(248,81,73,0.4);
+color: #f85149;
+}
+.modal-btn-ok.board { background: linear-gradient(135deg, #1a6b3c, #2ea043); }
+.modal-btn-ok.alight { background: linear-gradient(135deg, #9d4b0a, #f0883e); }
+
+.payment-toggle {
+display: flex;
+gap: 6px;
+margin-bottom: 16px;
+flex-wrap: wrap;
+}
+.payment-btn {
+flex: 1;
+min-width: calc(50% - 6px);
+padding: 10px 4px;
+border-radius: 10px;
+border: 2px solid var(--border);
+background: var(--surface2);
+color: var(--muted);
+font-family: 'Noto Sans JP', sans-serif;
+font-size: 13px;
+font-weight: 700;
+cursor: pointer;
+transition: all 0.15s;
+letter-spacing: 0.04em;
+white-space: nowrap;
+}
+.payment-btn.active-cash        { border-color: #3fb950; background: rgba(63,185,80,0.12);  color: #3fb950; }
+.payment-btn.active-gopay       { border-color: #f85149; background: rgba(248,81,73,0.12);  color: #f85149; }
+.payment-btn.active-didi        { border-color: #f0883e; background: rgba(240,136,62,0.12); color: #f0883e; }
+.payment-btn.active-qr          { border-color: #bc8cff; background: rgba(188,140,255,0.12);color: #bc8cff; }
+.payment-btn.active-card        { border-color: #58a6ff; background: rgba(88,166,255,0.12); color: #58a6ff; }
+.payment-btn.active-ticket      { border-color: #e6edf3; background: rgba(230,237,243,0.12); color: #e6edf3; }
+
+.log-fare {
+font-family: 'JetBrains Mono', monospace;
+font-size: 18px;
+font-weight: 700;
+color: var(--accent);
+margin-top: 6px;
+display: flex;
+align-items: center;
+gap: 8px;
+}
+.fare-payment {
+font-family: 'Noto Sans JP', sans-serif;
+font-size: 11px;
+font-weight: 700;
+padding: 2px 8px;
+border-radius: 20px;
+letter-spacing: 0.05em;
+}
+.fare-payment.cash    { background: rgba(63,185,80,0.15);  color: #3fb950; border: 1px solid rgba(63,185,80,0.3); }
+.fare-payment.gopay   { background: rgba(248,81,73,0.15);  color: #f85149; border: 1px solid rgba(248,81,73,0.3); }
+.fare-payment.didi    { background: rgba(240,136,62,0.15); color: #f0883e; border: 1px solid rgba(240,136,62,0.3); }
+.fare-payment.qr      { background: rgba(188,140,255,0.15);color: #bc8cff; border: 1px solid rgba(188,140,255,0.3); }
+.fare-payment.card    { background: rgba(88,166,255,0.15); color: #58a6ff; border: 1px solid rgba(88,166,255,0.3); }
+.fare-payment.ticket  { background: rgba(230,237,243,0.15); color: #e6edf3; border: 1px solid rgba(230,237,243,0.3); }
+
+.log-edit-btn {
+display: block;
+margin-top: 4px;
+background: var(--surface2);
+border: 1px solid var(--border);
+border-radius: 5px;
+color: var(--muted);
+font-size: 11px;
+padding: 2px 6px;
+cursor: pointer;
+font-family: 'Noto Sans JP', sans-serif;
+font-weight: 700;
+transition: color 0.15s, border-color 0.15s;
+width: 100%;
+}
+.log-edit-btn:active { color: var(--accent); border-color: var(--accent); }
+
+.edit-field {
+margin-bottom: 14px;
+}
+.edit-label {
+font-size: 11px;
+font-weight: 700;
+color: var(--muted);
+letter-spacing: 0.1em;
+margin-bottom: 6px;
+}
+.edit-input {
+width: 100%;
+background: var(--surface2);
+border: 1px solid var(--border);
+border-radius: 10px;
+padding: 10px 14px;
+font-family: 'Noto Sans JP', sans-serif;
+font-size: 15px;
+color: var(--text);
+outline: none;
+transition: border-color 0.2s;
+-webkit-appearance: none;
+appearance: none;
+}
+.edit-input:focus { border-color: var(--accent); }
+.edit-input[type="number"] { font-family: 'JetBrains Mono', monospace; font-size: 18px; }
+.edit-input[type="datetime-local"] { font-family: 'JetBrains Mono', monospace; font-size: 14px; }
+
+.toast {
+position: fixed;
+bottom: 80px;
+left: 50%;
+transform: translateX(-50%) translateY(20px);
+background: #1f2937;
+border: 1px solid var(--border);
+border-radius: 10px;
+padding: 10px 20px;
+font-size: 13px;
+color: var(--text);
+opacity: 0;
+transition: opacity 0.3s, transform 0.3s;
+pointer-events: none;
+white-space: nowrap;
+z-index: 300;
+}
+.toast.show {
+opacity: 1;
+transform: translateX(-50%) translateY(0);
+}
+</style>
+
+</head>
+<body>
+<header>
+  <h1>🚌 乗降記録</h1>
+  <div class="trip-counter" id="tripCounter">0 件</div>
+</header>
+<div class="status-bar" id="statusBar" onclick="onStatusBarClick()">
+  <div class="status-dot" id="statusDot"></div>
+  <span id="statusText">GPS待機中...</span>
+  <span class="status-tap-hint" id="statusTapHint" style="display:none">タップして許可する →</span>
+</div>
+<div class="install-banner" id="installBanner" style="display:none">
+  <button class="banner-close" onclick="document.getElementById('installBanner').style.display='none'">✕</button>
+  <b>📱 ホーム画面に追加してアプリとして使えます</b>
+  <div class="steps" id="installSteps">
+    下のボタンをタップしてインストールしてください。<br>
+    （ボタンが出ない場合：右上の⋮メニュー → 「ホーム画面に追加」）
+  </div>
+  <button class="install-btn" id="installBtn" style="display:none">📲 インストール</button>
+</div>
+<div class="buttons-area">
+  <button class="action-btn btn-board" onclick="showFareModal('board', this)">
+    <div class="btn-icon">🟢</div>
+    乗車記録
+  </button>
+  <button class="action-btn btn-alight" onclick="showFareModal('alight', this)">
+    <div class="btn-icon">🔴</div>
+    降車記録
+  </button>
+</div>
+<div class="section-header">
+  <span>記録一覧</span>
+  <div class="section-line"></div>
+  <button class="clear-btn" onclick="clearAll()">全削除</button>
+</div>
+<div class="log-list" id="logList">
+  <div class="empty-state">
+    <div class="empty-icon">📋</div>
+    <div class="empty-text">ボタンをタップすると<br>時刻と住所が自動で記録されます</div>
+  </div>
+</div>
+<div class="export-bar">
+  <button class="export-btn" onclick="exportCSV()">📥 CSVエクスポート</button>
+  <button class="export-btn" onclick="exportText()">📄 テキストコピー</button>
+</div>
+<div class="modal-overlay" id="fareModal">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="fareModalTitle">乗車料金を入力</div>
+    <div class="modal-subtitle">料金が不明な場合はスキップできます</div>
+    <div class="payment-toggle">
+      <button class="payment-btn active-cash" id="payCashBtn" onclick="selectPayment('cash')">💴 現金</button>
+      <button class="payment-btn" id="payGopayBtn" onclick="selectPayment('gopay')">GO Pay</button>
+      <button class="payment-btn" id="payDidiBtn" onclick="selectPayment('didi')">DIDI</button>
+      <button class="payment-btn" id="payQrBtn" onclick="selectPayment('qr')">QR</button>
+      <button class="payment-btn" id="payCardBtn" onclick="selectPayment('card')">クレ</button>
+      <button class="payment-btn" id="payTicketBtn" onclick="selectPayment('ticket')">チケ</button>
+    </div>
+    <div class="fare-input-wrap">
+      <span class="fare-symbol">¥</span>
+      <input class="fare-input" id="fareInput" type="number" min="0" inputmode="numeric" placeholder="0">
+      <span class="fare-unit">円</span>
+    </div>
+    <div class="modal-actions">
+      <button class="modal-btn modal-btn-skip" id="fareSkipBtn">スキップ</button>
+      <button class="modal-btn modal-btn-ok" id="fareOkBtn">記録する</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="editModal">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="editModalTitle">記録を編集</div>
+    <div class="modal-subtitle" id="editModalSubtitle"></div>
+<div class="edit-field">
+  <div class="edit-label">日時</div>
+  <input class="edit-input" id="editDatetime" type="datetime-local">
+</div>
+<div class="edit-field">
+  <div class="edit-label">住所</div>
+  <input class="edit-input" id="editAddress" type="text" placeholder="住所を入力">
+</div>
+<div class="edit-field" id="editFareField">
+  <div class="edit-label">料金（円）</div>
+  <input class="edit-input" id="editFare" type="number" min="0" inputmode="numeric" placeholder="未入力">
+</div>
+<div class="edit-field" id="editPaymentField">
+  <div class="edit-label">支払区分</div>
+  <div class="payment-toggle" id="editPaymentToggle">
+    <button class="payment-btn active-cash" id="editPayCashBtn" onclick="editSelectPayment('cash')">💴 現金</button>
+    <button class="payment-btn" id="editPayGopayBtn" onclick="editSelectPayment('gopay')">GO Pay</button>
+    <button class="payment-btn" id="editPayDidiBtn" onclick="editSelectPayment('didi')">DIDI</button>
+    <button class="payment-btn" id="editPayQrBtn" onclick="editSelectPayment('qr')">QR</button>
+    <button class="payment-btn" id="editPayCardBtn" onclick="editSelectPayment('card')">クレ</button>
+    <button class="payment-btn" id="editPayTicketBtn" onclick="editSelectPayment('ticket')">チケ</button>
+  </div>
+</div>
+
+<div class="modal-actions">
+  <button class="modal-btn modal-btn-delete" id="editDeleteBtn">削除</button>
+  <button class="modal-btn modal-btn-skip" id="editCancelBtn">キャンセル</button>
+  <button class="modal-btn modal-btn-ok alight" id="editSaveBtn">保存</button>
+</div>
+
+  </div>
+</div>
+<div class="flash" id="flash"></div>
+<div class="toast" id="toast"></div>
+<script>
+  let records = JSON.parse(localStorage.getItem('rideRecords') || '[]');
+  let currentPosition = null;
+  let geoWatchId = null;
+
+  // PWA: register service worker
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('service-worker.js').catch(() => {});
+    });
+  }
+
+  // PWA: install prompt
+  let deferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    const btn = document.getElementById('installBtn');
+    btn.style.display = 'inline-block';
+    document.getElementById('installSteps').innerHTML = '下のボタンをタップしてインストールしてください。';
+  });
+
+  document.getElementById('installBtn').addEventListener('click', async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    const choice = await deferredPrompt.userChoice;
+    if (choice.outcome === 'accepted') {
+      document.getElementById('installBanner').style.display = 'none';
+    }
+    deferredPrompt = null;
+  });
+
+  window.addEventListener('appinstalled', () => {
+    document.getElementById('installBanner').style.display = 'none';
+  });
+
+  // If already running as installed app, hide banner
+  if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) {
+    document.getElementById('installBanner').style.display = 'none';
+  }
+
+  // Geolocation helpers
+  function setStatusOk(acc) {
+    const dot = document.getElementById('statusDot');
+    dot.className = 'status-dot';
+    document.getElementById('statusText').textContent = `位置取得済 (精度 ±${acc}m)`;
+    document.getElementById('statusTapHint').style.display = 'none';
+    document.getElementById('statusBar').classList.remove('clickable');
+  }
+
+  function setStatusWaiting(msg, tapHint) {
+    const dot = document.getElementById('statusDot');
+    dot.className = 'status-dot waiting';
+    document.getElementById('statusText').textContent = msg;
+    const hint = document.getElementById('statusTapHint');
+    if (tapHint) {
+      hint.style.display = '';
+      document.getElementById('statusBar').classList.add('clickable');
+    } else {
+      hint.style.display = 'none';
+      document.getElementById('statusBar').classList.remove('clickable');
+    }
+  }
+
+  function setStatusError(msg) {
+    const dot = document.getElementById('statusDot');
+    dot.className = 'status-dot error';
+    document.getElementById('statusText').textContent = msg;
+    document.getElementById('statusTapHint').style.display = 'none';
+    document.getElementById('statusBar').classList.remove('clickable');
+  }
+
+  function handleGeoError(err) {
+    if (err.code === 1) {
+      // Permission denied
+      setStatusError('⚠️ 位置情報が拒否されています — ブラウザ設定で許可してください');
+    } else if (err.code === 2) {
+      setStatusError('⚠️ GPS信号が取得できません（屋外に移動してみてください）');
+    } else {
+      setStatusWaiting('GPS信号を受信中...', false);
+    }
+  }
+
+  function startGPS() {
+    if (!navigator.geolocation) {
+      setStatusError('GPS非対応ブラウザです');
+      return;
+    }
+
+    setStatusWaiting('GPS待機中...', false);
+
+    if (navigator.permissions) {
+      navigator.permissions.query({ name: 'geolocation' }).then(result => {
+        if (result.state === 'granted') {
+          // Already allowed — start watching immediately
+          beginWatching();
+        } else if (result.state === 'prompt') {
+          // Chrome: call getCurrentPosition to trigger the browser permission dialog right away.
+          // Do NOT show a tap-hint here; the dialog will appear automatically.
+          setStatusWaiting('📍 位置情報の許可を求めています...', false);
+          requestAndWatch();
+        } else {
+          // 'denied' — user previously blocked it
+          setStatusDenied();
+        }
+
+        result.onchange = () => {
+          if (result.state === 'granted') {
+            hideDeniedBanner();
+            beginWatching();
+          } else if (result.state === 'denied') {
+            if (geoWatchId !== null) {
+              navigator.geolocation.clearWatch(geoWatchId);
+              geoWatchId = null;
+            }
+            setStatusDenied();
+          }
+        };
+      }).catch(() => {
+        requestAndWatch();
+      });
+    } else {
+      requestAndWatch();
+    }
+  }
+
+  function requestAndWatch() {
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        currentPosition = pos;
+        const acc = Math.round(pos.coords.accuracy);
+        setStatusOk(acc);
+        hideDeniedBanner();
+        beginWatching();
+      },
+      err => {
+        handleGeoError(err);
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+  }
+
+  function beginWatching() {
+    if (geoWatchId !== null) return;
+    geoWatchId = navigator.geolocation.watchPosition(
+      pos => {
+        currentPosition = pos;
+        const acc = Math.round(pos.coords.accuracy);
+        setStatusOk(acc);
+      },
+      err => {
+        // Timeout (code 3) is non-fatal; only treat real errors
+        if (err.code !== 3) handleGeoError(err);
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 }
+    );
+  }
+
+  function setStatusDenied() {
+    setStatusError('⚠️ 位置情報がブロックされています');
+    showDeniedBanner();
+  }
+
+  function showDeniedBanner() {
+    let banner = document.getElementById('geoDeniedBanner');
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'geoDeniedBanner';
+      banner.style.cssText = [
+        'background:rgba(248,81,73,0.1)',
+        'border:1px solid rgba(248,81,73,0.4)',
+        'border-radius:10px',
+        'margin:0 20px 4px',
+        'padding:12px 14px',
+        'font-size:13px',
+        'line-height:1.7',
+        'color:#e6edf3',
+        'display:flex',
+        'align-items:flex-start',
+        'gap:10px',
+      ].join(';');
+      banner.innerHTML = `
+        <span style="font-size:20px;flex-shrink:0">🔒</span>
+        <span>
+          <b style="color:#f85149">位置情報がブロックされています</b><br>
+          Chromeの場合：アドレスバー左の <b>🔒 または ⓘ</b> アイコン →「サイトの設定」→「位置情報」を「許可」に変更してください。
+        </span>`;
+      // Insert after status-bar
+      const statusBar = document.getElementById('statusBar');
+      statusBar.parentNode.insertBefore(banner, statusBar.nextSibling);
+    }
+    banner.style.display = 'flex';
+  }
+
+  function hideDeniedBanner() {
+    const banner = document.getElementById('geoDeniedBanner');
+    if (banner) banner.style.display = 'none';
+  }
+
+  function onStatusBarClick() {
+    const bar = document.getElementById('statusBar');
+    if (!bar.classList.contains('clickable')) return;
+    requestAndWatch();
+    setStatusWaiting('位置情報を取得中...', false);
+  }
+
+  // Reverse geocoding (国土地理院 API)
+  let muniCache = null;
+  async function getMuniName(muniCd) {
+    if (!muniCd) return '';
+    try {
+      if (!muniCache) {
+        const res = await fetch('https://maps.gsi.go.jp/js/muni.js');
+        const text = await res.text();
+        muniCache = {};
+        const regex = /GSI\.MUNI_ARRAY\["?(\d+)"?\]\s*=\s*'([^']+)'/g;
+        let m;
+        while ((m = regex.exec(text)) !== null) {
+          muniCache[m[1]] = m[2];
+        }
+      }
+      const code = String(parseInt(muniCd, 10));
+      const entry = muniCache[code];
+      if (entry) {
+        // entry例: '27,大阪府,27224,堺市 東区'
+        const parts = entry.split(',');
+        if (parts.length >= 4) return parts[3].replace(/\s+/g, '');
+      }
+    } catch(e) {}
+    return '';
+  }
+
+  async function reverseGeocode(lat, lng) {
+    try {
+      const res = await fetch(
+        `https://mreversegeocoder.gsi.go.jp/reverse-geocoder/LonLatToAddress?lon=${lng}&lat=${lat}`
+      );
+      const data = await res.json();
+      if (data.results) {
+        const r = data.results;
+        const town = r.lv01Nm || '';
+        // muniCdから市区町村名を取得
+        const cityName = await getMuniName(r.muniCd);
+        return (cityName + town).trim() || `${lat}, ${lng}`;
+      }
+    } catch (e) {}
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&accept-language=ja`,
+        { headers: { 'User-Agent': 'RideLogger/1.0' } }
+      );
+      const data = await res.json();
+      if (data.display_name) {
+        const parts = data.display_name.split(',').map(s => s.trim());
+        return parts.slice(0, 4).reverse().join(' ');
+      }
+    } catch (e) {}
+    return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+  }
+
+  let pendingType = null;
+  let pendingBtn = null;
+  let selectedPayment = 'cash';
+
+  function selectPayment(mode) {
+    selectedPayment = mode;
+    const map = { cash: 'payCashBtn', gopay: 'payGopayBtn', didi: 'payDidiBtn', qr: 'payQrBtn', card: 'payCardBtn', ticket: 'payTicketBtn' };
+    Object.entries(map).forEach(([key, id]) => {
+      document.getElementById(id).className = 'payment-btn' + (mode === key ? ` active-${key}` : '');
+    });
+  }
+
+  function showFareModal(type, btn) {
+    if (type === 'board') {
+      recordEvent('board', btn, null, null);
+      return;
+    }
+    pendingType = type;
+    pendingBtn = btn;
+    selectedPayment = 'cash';
+    selectPayment('cash');
+    const title = type === 'board' ? '🟢 乗車料金を入力' : '🔴 降車料金を入力';
+    document.getElementById('fareModalTitle').textContent = title;
+    document.getElementById('fareInput').value = '';
+    const okBtn = document.getElementById('fareOkBtn');
+    okBtn.className = `modal-btn modal-btn-ok ${type}`;
+    document.getElementById('fareModal').classList.add('show');
+    setTimeout(() => document.getElementById('fareInput').focus(), 350);
+  }
+
+  function closeFareModal() {
+    document.getElementById('fareModal').classList.remove('show');
+    pendingType = null;
+    pendingBtn = null;
+  }
+
+  document.getElementById('fareSkipBtn').addEventListener('click', () => {
+    const type = pendingType, btn = pendingBtn;
+    closeFareModal();
+    recordEvent(type, btn, null, null);
+  });
+
+  document.getElementById('fareOkBtn').addEventListener('click', () => {
+    const val = parseInt(document.getElementById('fareInput').value, 10);
+    const fare = isNaN(val) || val < 0 ? null : val;
+    const type = pendingType, btn = pendingBtn;
+    const payment = selectedPayment;
+    closeFareModal();
+    recordEvent(type, btn, fare, payment);
+  });
+
+  document.getElementById('fareInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') document.getElementById('fareOkBtn').click();
+  });
+
+  document.getElementById('fareModal').addEventListener('click', e => {
+    if (e.target === document.getElementById('fareModal')) {
+      const type = pendingType, btn = pendingBtn;
+      closeFareModal();
+      recordEvent(type, btn, null, null);
+    }
+  });
+
+  let editingId = null;
+  let editPayment = 'cash';
+
+  function editSelectPayment(mode) {
+    editPayment = mode;
+    const map = { cash: 'editPayCashBtn', gopay: 'editPayGopayBtn', didi: 'editPayDidiBtn', qr: 'editPayQrBtn', card: 'editPayCardBtn', ticket: 'editPayTicketBtn' };
+    Object.entries(map).forEach(([key, id]) => {
+      document.getElementById(id).className = 'payment-btn' + (mode === key ? ` active-${key}` : '');
+    });
+  }
+
+  function openEditModal(id) {
+    const r = records.find(r => r.id === id);
+    if (!r) return;
+    editingId = id;
+
+    const title = r.type === 'board' ? '🟢 乗車記録を編集' : '🔴 降車記録を編集';
+    document.getElementById('editModalTitle').textContent = title;
+    document.getElementById('editModalSubtitle').textContent = '';
+
+    const d = new Date(r.datetime);
+    const pad = n => String(n).padStart(2, '0');
+    const localDT = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    document.getElementById('editDatetime').value = localDT;
+    document.getElementById('editAddress').value = r.address || '';
+
+    const isBoardType = r.type === 'board';
+    document.getElementById('editFareField').style.display = isBoardType ? 'none' : '';
+    document.getElementById('editPaymentField').style.display = isBoardType ? 'none' : '';
+
+    if (!isBoardType) {
+      document.getElementById('editFare').value = r.fare != null ? r.fare : '';
+      editSelectPayment(r.payment || 'cash');
+    }
+
+    document.getElementById('editModal').classList.add('show');
+  }
+
+  document.getElementById('editDeleteBtn').addEventListener('click', () => {
+    if (!editingId) return;
+    if (!confirm('この記録を削除しますか？')) return;
+    records = records.filter(r => r.id !== editingId);
+    document.getElementById('editModal').classList.remove('show');
+    editingId = null;
+    saveAndRender();
+    showToast('記録を削除しました');
+  });
+
+  document.getElementById('editCancelBtn').addEventListener('click', () => {
+    document.getElementById('editModal').classList.remove('show');
+    editingId = null;
+  });
+
+  document.getElementById('editModal').addEventListener('click', e => {
+    if (e.target === document.getElementById('editModal')) {
+      document.getElementById('editModal').classList.remove('show');
+      editingId = null;
+    }
+  });
+
+  document.getElementById('editSaveBtn').addEventListener('click', () => {
+    if (!editingId) return;
+    const idx = records.findIndex(r => r.id === editingId);
+    if (idx === -1) return;
+
+    const dtVal = document.getElementById('editDatetime').value;
+    if (dtVal) records[idx].datetime = new Date(dtVal).toISOString();
+    records[idx].address = document.getElementById('editAddress').value.trim() || records[idx].address;
+
+    if (records[idx].type === 'alight') {
+      const fareVal = parseInt(document.getElementById('editFare').value, 10);
+      records[idx].fare = isNaN(fareVal) || fareVal < 0 ? null : fareVal;
+      records[idx].payment = records[idx].fare != null ? editPayment : null;
+    }
+
+    document.getElementById('editModal').classList.remove('show');
+    editingId = null;
+    saveAndRender();
+    showToast('記録を更新しました');
+  });
+
+  async function recordEvent(type, btn, fare, payment) {
+    const ripple = document.createElement('div');
+    ripple.classList.add('ripple');
+    const rect = btn.getBoundingClientRect();
+    ripple.style.width = ripple.style.height = Math.max(rect.width, rect.height) * 2 + 'px';
+    ripple.style.left = rect.width / 2 - parseFloat(ripple.style.width) / 2 + 'px';
+    ripple.style.top = rect.height / 2 - parseFloat(ripple.style.height) / 2 + 'px';
+    btn.appendChild(ripple);
+    setTimeout(() => ripple.remove(), 700);
+
+    const flash = document.getElementById('flash');
+    flash.className = 'flash ' + (type === 'board' ? 'green' : 'orange') + ' show';
+    setTimeout(() => flash.className = 'flash', 500);
+
+    const now = new Date();
+    const record = {
+      id: Date.now(),
+      type,
+      datetime: now.toISOString(),
+      lat: currentPosition?.coords.latitude ?? null,
+      lng: currentPosition?.coords.longitude ?? null,
+      accuracy: currentPosition ? Math.round(currentPosition.coords.accuracy) : null,
+      address: null,
+      fare: fare,
+      payment: fare != null ? payment : null,
+    };
+
+    records.unshift(record);
+    saveAndRender();
+
+    if (record.lat !== null) {
+      const address = await reverseGeocode(record.lat, record.lng);
+      const idx = records.findIndex(r => r.id === record.id);
+      if (idx !== -1) {
+        records[idx].address = address;
+        saveAndRender();
+      }
+    } else {
+      const idx = records.findIndex(r => r.id === record.id);
+      if (idx !== -1) {
+        records[idx].address = '位置情報なし';
+        saveAndRender();
+      }
+    }
+  }
+
+  function formatTime(iso) {
+    const d = new Date(iso);
+    return d.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+  }
+  function formatDate(iso) {
+    const d = new Date(iso);
+    return d.toLocaleDateString('ja-JP', { month: '2-digit', day: '2-digit', weekday: 'short' });
+  }
+
+  function saveAndRender() {
+    localStorage.setItem('rideRecords', JSON.stringify(records));
+    renderList();
+    document.getElementById('tripCounter').textContent = records.length + ' 件';
+  }
+
+  function trimAddress(addr) {
+    if (!addr) return addr;
+    // 都道府県を除去
+    let s = addr.replace(/^.{2,3}(?:都|道|府|県)/, '');
+    // 番地・丁目以降を除去（数字+ハイフン、または漢数字+丁目）
+    let base = s
+      .replace(/[一二三四五六七八九十百]+丁目?.*$/, '')
+      .replace(/[\d０-９]+丁目?.*$/, '')
+      .replace(/\s*[\d０-９]+[-－−].*$/, '')
+      .trim();
+    // 市+区+町 を抽出
+    let m = base.match(/^[\S]*?市[\S]*?区[\S]*?町/);
+    if (m) return m[0].trim();
+    // 市+町
+    m = base.match(/^[\S]*?市[\S]*?町/);
+    if (m) return m[0].trim();
+    // 区+町
+    m = base.match(/^[\S]*?区[\S]*?町/);
+    if (m) return m[0].trim();
+    // 町なし: 市区＋次の地名
+    m = base.match(/^[\S]*?(?:市|区)[\S]*/);
+    if (m) return m[0].trim();
+    return base || addr;
+  }
+
+  function renderList() {
+    const list = document.getElementById('logList');
+    if (records.length === 0) {
+      list.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-icon">📋</div>
+          <div class="empty-text">ボタンをタップすると<br>時刻と住所が自動で記録されます</div>
+        </div>`;
+      return;
+    }
+    list.innerHTML = records.map(r => {
+      const label = r.type === 'board' ? '乗車' : '降車';
+      return `
+        <div class="log-entry ${r.type}">
+          <div class="log-info">
+            <span class="log-type-label">${label}</span>
+            <span class="log-address ${r.address === null ? 'loading' : ''}">${r.address === null ? '住所取得中...' : trimAddress(r.address)}</span>
+            ${r.fare != null ? `<span class="log-fare">${(() => { const payMap = { cash: '💴 現金', gopay: 'GO Pay', didi: 'DIDI', qr: 'QR', card: 'クレ', ticket: 'チケ' }; const payClass = r.payment || 'cash'; return `<span class="fare-payment ${payClass}">${payMap[payClass]||payClass}</span>`; })()} ¥${r.fare.toLocaleString()}</span>` : ''}
+          </div>
+          <div class="log-time-col">
+            <div class="log-time">${formatTime(r.datetime)}</div>
+            <div class="log-date">${formatDate(r.datetime)}</div>
+            <button class="log-edit-btn" onclick="openEditModal(${r.id})">編集</button>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  function clearAll() {
+    if (records.length === 0) return;
+    if (!confirm(`${records.length}件の記録を全て削除しますか？`)) return;
+    records = [];
+    saveAndRender();
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2500);
+  }
+
+  function exportCSV() {
+    if (records.length === 0) { showToast('記録がありません'); return; }
+    const payMap = { cash: '現金', gopay: 'GO Pay', didi: 'DIDI', qr: 'QR', card: 'クレ', ticket: 'チケ' };
+    const header = '種別,日時,住所,料金(円),支払区分';
+    const rows = records.map(r => [
+      r.type === 'board' ? '乗車' : '降車',
+      new Date(r.datetime).toLocaleString('ja-JP'),
+      r.address ? trimAddress(r.address) : '取得中',
+      r.fare ?? '',
+      r.payment ? (payMap[r.payment] || r.payment) : ''
+    ].map(v => `"${String(v).replace(/"/g,'""')}"`).join(','));
+    const csv = '\uFEFF' + [header, ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `乗降記録_${new Date().toLocaleDateString('ja-JP').replace(/\//g,'-')}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('CSVをダウンロードしました');
+  }
+
+  function exportText() {
+    if (records.length === 0) { showToast('記録がありません'); return; }
+    const text = records.map(r => {
+      const label = r.type === 'board' ? '【乗車】' : '【降車】';
+      const dt = new Date(r.datetime).toLocaleString('ja-JP');
+      const addr = r.address ? trimAddress(r.address) : '住所取得中';
+      const payTextMap = { cash: '💴 現金', gopay: 'GO Pay', didi: 'DIDI', qr: 'QR', card: 'クレ', ticket: 'チケ' };
+      const fareStr = r.fare != null
+        ? `\n${payTextMap[r.payment] || '💴 現金'} ¥${r.fare.toLocaleString()}`
+        : '';
+      return `${label} ${dt}\n📍 ${addr}${fareStr}`;
+    }).join('\n\n');
+    navigator.clipboard.writeText(text).then(() => {
+      showToast('クリップボードにコピーしました');
+    }).catch(() => {
+      showToast('コピーに失敗しました');
+    });
+  }
+
+  startGPS();
+  renderList();
+  document.getElementById('tripCounter').textContent = records.length + ' 件';
+</script>
+</body>
+</html>
